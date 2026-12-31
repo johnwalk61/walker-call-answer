@@ -169,7 +169,7 @@ object PluginContract {
                 if (value == null) return null
                 val f = value.split("|")
                 return when {
-                    f.size == 20 && f[0] == "9" -> Config(
+                    f.size >= 20 && f[0] == "9" -> Config(
                         kind = f[1],
                         revert = f[2] == "1",
                         mainOn = f[3] == "1",

@@ -37,6 +37,7 @@ class FireReceiver : BroadcastReceiver() {
         private const val TAG = "AMCallAssistant"
         private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+
         /** If the call never reports an end, clear the override anyway. */
         private const val TIMEOUT_MS = 5 * 60_000L
 
@@ -129,8 +130,13 @@ class FireReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != PluginContract.ACTION_FIRE) return
         val app = context.applicationContext
-        val bundle: Bundle = intent.getBundleExtra(PluginContract.EXTRA_BUNDLE) ?: return
-        val config = PluginContract.Config.parse(bundle.getString(PluginContract.FIELD_CONFIG)) ?: return
+        val bundle: Bundle = intent.getBundleExtra(PluginContract.EXTRA_BUNDLE) ?: run {
+            return
+        }
+        val rawConfig = bundle.getString(PluginContract.FIELD_CONFIG)
+        val config = PluginContract.Config.parse(rawConfig) ?: run {
+            return
+        }
 
         // Query is small and must be over before Tasker starts the next
         // action: a coroutine plus a completion intent raced the following

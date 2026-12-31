@@ -248,14 +248,14 @@ final class AnswerEffects implements AnswerMachine.Effects {
     @Override
     public void playGreeting(boolean checkTone, int path) {
         // Fork: pickup is instant (0ms ring delay), but the carrier's ringback
-        // keeps sounding under the greeting for the first moment. Wait 2.5s so
+        // keeps sounding under the greeting for the first moment. Wait 4s so
         // the caller hears a beat of silence, then the greeting.
         int expectedSeq = Answering.greetingSeq + 1;
         mainHandler.postDelayed(() -> {
             if (Answering.greetingSeq + 1 == expectedSeq) {
                 playGreetingNow(checkTone, path);
             }
-        }, 2500);
+        }, 4000);
     }
 
     // Fork: this phone drops out of MODE_IN_CALL shortly after the daemon
@@ -366,6 +366,22 @@ final class AnswerEffects implements AnswerMachine.Effects {
     @Override
     public void stopGreeting() {
         Answering.greetingPlayer.stop();
+        releaseInCallMode();
+    }
+
+    // Fork: every teardown path stops the greeting; release the mode we
+    // forced there too. Left held, our shell-owned MODE_IN_CALL session
+    // outlives the call and the whole device reports "in a call" forever
+    // (Call Valet's screening gate read it and rejected every call).
+    private void releaseInCallMode() {
+        try {
+            if (callAudio.getMode() != AudioManager.MODE_NORMAL) {
+                callAudio.setMode(AudioManager.MODE_NORMAL);
+                Ln.i("answer: in-call mode released, mode now " + callAudio.getMode());
+            }
+        } catch (Throwable t) {
+            Ln.w("answer: could not release in-call mode: " + t);
+        }
     }
 
     @Override
