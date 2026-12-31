@@ -86,6 +86,7 @@ fun MinimalScreen() {
     var master by remember { mutableStateOf(NotifyPrefs.masterEnabled(context)) }
     var callEnded by remember { mutableStateOf(NotifyPrefs.callEndedPref(context)) }
     var problems by remember { mutableStateOf(NotifyPrefs.problemsPref(context)) }
+    var notifyMessage by remember { mutableStateOf(NotifyPrefs.notifyMessageEnabled(context)) }
     var recordings by remember { mutableStateOf<List<RecItem>>(emptyList()) }
     var starting by remember { mutableStateOf(false) }
     var granting by remember { mutableStateOf(false) }
@@ -269,6 +270,24 @@ fun MinimalScreen() {
                         NotifyPrefs.setCallEndedEnabled(context, on)
                     })
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Notify on new messages", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Shade alert when a caller leaves a message, even with notifications off above.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = notifyMessage,
+                        onCheckedChange = { on ->
+                            notifyMessage = on
+                            NotifyPrefs.setNotifyMessageEnabled(context, on)
+                        },
+                    )
+                }
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Recording problems", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Switch(checked = problems, enabled = master, onCheckedChange = { on ->
@@ -584,16 +603,25 @@ private suspend fun loadAllVoices(context: android.content.Context): List<VoiceO
                     { it.name },
                 ),
             ).map { voice ->
-                val tail = voice.name.substringAfter("-x-", voice.name)
-                    .replace('#', ' ')
-                    .replace('-', ' ')
-                    .replace("_", " ")
+                // Gender-first labels: Google voice ids encode it
+                // (en-us-x-tpf#female_1-local); leading with it keeps the
+                // distinguishing part visible even when the field truncates.
+                val genderMatch = Regex("#(female|male)_(\\d+)").find(voice.name)
+                val gender = genderMatch?.let { match ->
+                    match.groupValues[1].replaceFirstChar { it.uppercase() } + " " + match.groupValues[2]
+                }
+                val engine = Regex("-x-([a-z]+)").find(voice.name)?.groupValues?.get(1)
                 val kind = if (voice.isNetworkConnectionRequired) "online" else "on-device"
-                VoiceOption(
-                    voice.name,
-                    (if (voice.name == defaultName) "System default · " else "") +
-                        "${voice.locale.displayName} · $tail ($kind)",
-                )
+                val fallbackTail = voice.name.substringAfter("-x-", voice.name)
+                    .replace('#', ' ').replace('-', ' ').replace("_", " ")
+                val label = listOfNotNull(
+                    if (voice.name == defaultName) "System default" else null,
+                    gender,
+                    voice.locale.displayName,
+                    kind,
+                    engine?.let { "voice $it" } ?: fallbackTail.takeIf { gender == null },
+                ).joinToString(" · ")
+                VoiceOption(voice.name, label)
             }
         } finally {
             runCatching { tts.shutdown() }

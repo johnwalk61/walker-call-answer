@@ -78,6 +78,9 @@ internal object AfterCall {
     /** Messages the answering machine took: news, so a sound, and one
      *  notification each - two left while away must not replace each other. */
     private const val MESSAGE_CHANNEL_ID = "amcallassistant.messages.v1"
+    // Fork: new-message alerts ride a LOW-importance channel (shade only,
+    // no heads-up popup), separate from the upstream messages channel.
+    private const val MESSAGE_ALERT_CHANNEL_ID = "walker.callanswer.messages.v1"
     private const val NOTIFICATION_ID = 33
     private const val MESSAGE_ID_BASE = 3400
     private const val KEY_ENABLED = "after_call_notice"
@@ -211,7 +214,11 @@ internal object AfterCall {
 
         val who = call.caller ?: if (call.incoming) "Incoming call" else "Outgoing call"
         val length = length(call.seconds)
-        val channel = channelFor(call)
+        // Fork: with message alerts on, a machine message posts on the
+        // shade-only channel even when the master switch is off.
+        val messageAlert = call.message && !problem &&
+            com.walker.callanswer.NotifyPrefs.notifyMessageEnabled(context)
+        val channel = if (messageAlert) MESSAGE_ALERT_CHANNEL_ID else channelFor(call)
         val builder = Notification.Builder(context, channel)
             .setSmallIcon(if (problem) android.R.drawable.stat_notify_error else android.R.drawable.ic_btn_speak_now)
             .setWhen(call.startMillis)
@@ -267,7 +274,7 @@ internal object AfterCall {
                     .addAction(action("Delete", receiver(context, ACTION_DELETE_ASK, call), unlocked = true))
             }
         }
-        post(context, builder.build(), idFor(call))
+        post(context, builder.build(), idFor(call), messageAlert)
         Log.i(TAG, "aftercall: posted for ${FileNames.forLog(call.name)} (${call.verdict}${if (call.message) ", message" else ""})")
         return true
     }
@@ -346,7 +353,11 @@ internal object AfterCall {
             .addAction(action("Delete", receiver(context, ACTION_DELETE_CONFIRM, call), unlocked = true))
             .addAction(action("Keep", receiver(context, ACTION_DELETE_CANCEL, call)))
             .build()
-        post(context, notification, idFor(call))
+        post(
+            context, notification, idFor(call),
+            call.message && !silent(call) &&
+                com.walker.callanswer.NotifyPrefs.notifyMessageEnabled(context),
+        )
     }
 
     fun delete(context: Context, call: Call) {
@@ -391,8 +402,8 @@ internal object AfterCall {
         )
     }
 
-    private fun post(context: Context, notification: Notification, id: Int = NOTIFICATION_ID) {
-        if (!com.walker.callanswer.NotifyPrefs.callEndedEnabled(context)) return
+    private fun post(context: Context, notification: Notification, id: Int = NOTIFICATION_ID, messageAlert: Boolean = false) {
+        if (!messageAlert && !com.walker.callanswer.NotifyPrefs.callEndedEnabled(context)) return
         runCatching {
             context.getSystemService(NotificationManager::class.java).notify(id, notification)
         }.onFailure { Log.w(TAG, "aftercall: could not post", it) }
@@ -593,6 +604,14 @@ internal object AfterCall {
         manager.createNotificationChannel(
             NotificationChannel(MESSAGE_CHANNEL_ID, "Messages", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "A message the answering machine took, with Play, Share and Delete"
+            },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(MESSAGE_ALERT_CHANNEL_ID, "New messages", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "A caller left a message on an intercepted call"
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
             },
         )
         // The same channel CallMonitorService creates for "Call not recorded":

@@ -99,10 +99,34 @@ final class AnswerEffects implements AnswerMachine.Effects {
         }
         try {
             telecom.acceptRingingCall();
+            stopRingtone();
             return true;
         } catch (Throwable t) {
             Ln.e("answer: acceptRingingCall failed", t);
             return false;
+        }
+    }
+
+    // Fork: Telecom's ringtone player (and its vibration) does not stop
+    // when the shell accepts: measured 2026-12-31, a 15.7s RINGTONE-usage
+    // vibration ran until hangup. Stop the ringtone service ourselves.
+    private void stopRingtone() {
+        try {
+            Class<?> serviceManager = Class.forName("android.os.ServiceManager");
+            Object binder = serviceManager.getMethod("getService", String.class)
+                    .invoke(null, "ringtone");
+            if (binder == null) {
+                return;
+            }
+            Class<?> stub = Class.forName("android.media.IRingtonePlayer$Stub");
+            Object player = stub.getMethod("asInterface", android.os.IBinder.class)
+                    .invoke(null, binder);
+            if (player != null) {
+                player.getClass().getMethod("stop").invoke(player);
+                Ln.i("answer: ringtone stopped after accept");
+            }
+        } catch (Throwable t) {
+            Ln.w("answer: could not stop ringtone: " + t);
         }
     }
 

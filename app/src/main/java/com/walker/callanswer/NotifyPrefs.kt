@@ -43,6 +43,17 @@ object NotifyPrefs {
         Prefs.of(context).edit().putBoolean(KEY_PROBLEMS, enabled).apply()
     }
 
+    private const val KEY_NOTIFY_MESSAGE = "notify_message"
+
+    /** Shade-only alert when a caller leaves a message, even with the master
+     *  switch off. Default off (silent by default). */
+    fun notifyMessageEnabled(context: Context): Boolean =
+        Prefs.of(context).getBoolean(KEY_NOTIFY_MESSAGE, false)
+
+    fun setNotifyMessageEnabled(context: Context, enabled: Boolean) {
+        Prefs.of(context).edit().putBoolean(KEY_NOTIFY_MESSAGE, enabled).apply()
+    }
+
     private const val KEY_GREETING_VOICE = "greeting_voice"
 
     /** Preferred TTS voice id for spoken greetings, or null for first-available. */
