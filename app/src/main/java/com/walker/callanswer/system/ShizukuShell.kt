@@ -29,7 +29,7 @@ object ShizukuShell {
      *  same API binder, so no package-name check is needed. */
     fun installed(context: Context): Boolean = runCatching {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
-        context.packageManager.getApplicationInfo("rikka.shizuku", 0)
+        context.packageManager.getApplicationInfo("moe.shizuku.privileged.api", 0)
         true
     }.getOrDefault(false)
 

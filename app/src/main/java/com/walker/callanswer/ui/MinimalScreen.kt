@@ -132,11 +132,22 @@ fun MinimalScreen() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { ShizukuShell.requestPermission() }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = {
+                        when {
+                            ShizukuShell.ready(context) ->
+                                Toast.makeText(context, "Shizuku already granted", Toast.LENGTH_SHORT).show()
+                            !ShizukuShell.binderAvailable() ->
+                                Toast.makeText(context, "Shizuku server not running — open Shizuku to start it", Toast.LENGTH_LONG).show()
+                            else -> {
+                                ShizukuShell.requestPermission()
+                                Toast.makeText(context, "Approve the Shizuku dialog", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }, modifier = Modifier.weight(1f)) {
                         Text("Grant Shizuku")
                     }
                     OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                        val launch = context.packageManager.getLaunchIntentForPackage("rikka.shizuku")
+                        val launch = context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
                         if (launch != null) context.startActivity(launch)
                         else Toast.makeText(context, "Shizuku app not found", Toast.LENGTH_SHORT).show()
                     }) { Text("Open Shizuku") }
