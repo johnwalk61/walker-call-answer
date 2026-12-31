@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import com.walker.callanswer.BuildConfig
 import com.walker.callanswer.NotifyPrefs
 import com.walker.callanswer.R
-import com.walker.callanswer.answering.TextToSpeechGreeting
 import com.walker.callanswer.answering.VoiceOption
 import com.walker.callanswer.capture.CaptureDaemon
 import com.walker.callanswer.recordings.RecordingStore
@@ -58,6 +57,8 @@ import com.walker.callanswer.setup.Setup
 import com.walker.callanswer.system.ShizukuShell
 import com.walker.callanswer.update.Updater
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withTimeoutOrNull
+import android.speech.tts.Voice
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -114,10 +115,7 @@ fun MinimalScreen() {
     }
 
     LaunchedEffect(Unit) {
-        voices = withContext(Dispatchers.IO) {
-            val speaker = TextToSpeechGreeting(context.applicationContext)
-            try { speaker.voices() } finally { speaker.close() }
-        }
+        voices = withContext(Dispatchers.IO) { loadAllVoices(context) }
     }
 
     Column(
@@ -270,7 +268,7 @@ fun MinimalScreen() {
                     onExpandedChange = { voiceMenuOpen = it },
                 ) {
                     val selectedLabel = voices.firstOrNull { it.id == greetingVoice }?.label
-                        ?: "First available voice"
+                        ?: "English (US) default"
                     OutlinedTextField(
                         value = selectedLabel,
                         onValueChange = {},
@@ -286,7 +284,7 @@ fun MinimalScreen() {
                         onDismissRequest = { voiceMenuOpen = false },
                     ) {
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("First available voice") },
+                            text = { Text("English (US) default") },
                             onClick = {
                                 greetingVoice = null
                                 NotifyPrefs.setGreetingVoice(context, null)
@@ -540,3 +538,38 @@ private const val SUITE_GRANT_CHAIN =
     "pm grant com.walker.callanswer android.permission.WRITE_SECURE_SETTINGS; " +
     "appops set com.walker.callanswer POST_NOTIFICATION allow; " +
     "appops set com.walker.callanswer REQUEST_INSTALL_PACKAGES allow"
+
+
+/** Every voice the TTS engine offers (online + offline), system default first, with readable labels. */
+private suspend fun loadAllVoices(context: android.content.Context): List<VoiceOption> =
+    withContext(Dispatchers.IO) {
+        val ready = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        val tts = android.speech.tts.TextToSpeech(context.applicationContext) { status ->
+            ready.complete(status == android.speech.tts.TextToSpeech.SUCCESS)
+        }
+        try {
+            if (withTimeoutOrNull(8000) { ready.await() } != true) return@withContext emptyList()
+            val all = runCatching { tts.voices.orEmpty() }.getOrDefault(emptySet())
+            val defaultName = runCatching { tts.defaultVoice?.name }.getOrNull()
+            all.sortedWith(
+                compareBy<Voice>(
+                    { if (it.name == defaultName) 0 else 1 },
+                    { it.locale.displayName },
+                    { it.name },
+                ),
+            ).map { voice ->
+                val tail = voice.name.substringAfter("-x-", voice.name)
+                    .replace('#', ' ')
+                    .replace('-', ' ')
+                    .replace("_", " ")
+                val kind = if (voice.isNetworkConnectionRequired) "online" else "on-device"
+                VoiceOption(
+                    voice.name,
+                    (if (voice.name == defaultName) "System default · " else "") +
+                        "${voice.locale.displayName} · $tail ($kind)",
+                )
+            }
+        } finally {
+            runCatching { tts.shutdown() }
+        }
+    }

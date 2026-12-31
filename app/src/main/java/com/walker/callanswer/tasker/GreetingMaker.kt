@@ -32,10 +32,15 @@ object GreetingMaker {
         try {
             val voices = runCatching { speaker.voices() }.getOrDefault(emptyList())
             val prefVoice = com.walker.callanswer.NotifyPrefs.greetingVoice(context)
+            // Fallback order: config voice, picker choice, English (US) voice
+            // (the phone's own default may be another locale's novelty voice),
+            // then null = the engine's default voice.
+            val enUs = voices.filter { it.label.startsWith("English (United States)") }
             val chosen = voiceId?.takeIf { it.isNotEmpty() && it != PluginContract.DEFAULT }
                 ?.let { id -> voices.firstOrNull { it.id == id } }
                 ?: voices.firstOrNull { it.id == prefVoice }
-                ?: voices.firstOrNull()
+                ?: enUs.firstOrNull { it.id.contains("female", ignoreCase = true) }
+                ?: enUs.firstOrNull()
             val pcm = speaker.speak(text, chosen?.id)
             return when (val processed = withContext(Dispatchers.Default) { Greeting.process(pcm) }) {
                 is Greeting.Take.Usable -> processed.pcm
