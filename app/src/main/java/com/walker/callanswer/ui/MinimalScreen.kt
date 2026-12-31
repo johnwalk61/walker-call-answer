@@ -25,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import com.walker.callanswer.BuildConfig
 import com.walker.callanswer.NotifyPrefs
 import com.walker.callanswer.R
+import com.walker.callanswer.answering.TextToSpeechGreeting
+import com.walker.callanswer.answering.VoiceOption
 import com.walker.callanswer.capture.CaptureDaemon
 import com.walker.callanswer.recordings.RecordingStore
 import com.walker.callanswer.recorder.DaemonClient
@@ -69,6 +72,7 @@ private data class RecItem(val name: String, val date: String, val uri: String)
  * recordings, About and the updater. Answering itself is triggered by Call
  * Valet (or a Tasker action) — there is nothing else to configure here.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun MinimalScreen() {
     val context = LocalContext.current
@@ -84,6 +88,9 @@ fun MinimalScreen() {
     var granting by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
+    var voices by remember { mutableStateOf<List<VoiceOption>>(emptyList()) }
+    var greetingVoice by remember { mutableStateOf(NotifyPrefs.greetingVoice(context)) }
+    var voiceMenuOpen by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<Updater.Release?>(null) }
     var showUpdate by remember { mutableStateOf(false) }
 
@@ -104,6 +111,13 @@ fun MinimalScreen() {
 
     LaunchedEffect(Unit) {
         recordings = withContext(Dispatchers.IO) { loadRecordings(context) }
+    }
+
+    LaunchedEffect(Unit) {
+        voices = withContext(Dispatchers.IO) {
+            val speaker = TextToSpeechGreeting(context.applicationContext)
+            try { speaker.voices() } finally { speaker.close() }
+        }
     }
 
     Column(
@@ -237,6 +251,60 @@ fun MinimalScreen() {
                         problems = on
                         NotifyPrefs.setProblemsEnabled(context, on)
                     })
+                }
+            }
+        }
+
+        // Greeting voice (spoken-text greetings only).
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Greeting voice", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Voice used when Call Valet sends a spoken greeting. " +
+                        "The phone's TTS settings (Accessibility → Text-to-speech) supply the voices.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                androidx.compose.material3.ExposedDropdownMenuBox(
+                    expanded = voiceMenuOpen,
+                    onExpandedChange = { voiceMenuOpen = it },
+                ) {
+                    val selectedLabel = voices.firstOrNull { it.id == greetingVoice }?.label
+                        ?: "First available voice"
+                    OutlinedTextField(
+                        value = selectedLabel,
+                        onValueChange = {},
+                        readOnly = true,
+                        singleLine = true,
+                        trailingIcon = {
+                            androidx.compose.material3.ExposedDropdownMenuDefaults.TrailingIcon(expanded = voiceMenuOpen)
+                        },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(),
+                    )
+                    ExposedDropdownMenu(
+                        expanded = voiceMenuOpen,
+                        onDismissRequest = { voiceMenuOpen = false },
+                    ) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("First available voice") },
+                            onClick = {
+                                greetingVoice = null
+                                NotifyPrefs.setGreetingVoice(context, null)
+                                voiceMenuOpen = false
+                            },
+                        )
+                        voices.forEach { voice ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(voice.label) },
+                                onClick = {
+                                    greetingVoice = voice.id
+                                    NotifyPrefs.setGreetingVoice(context, voice.id)
+                                    voiceMenuOpen = false
+                                    Toast.makeText(context, "Greeting voice saved", Toast.LENGTH_SHORT).show()
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }

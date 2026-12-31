@@ -31,8 +31,10 @@ object GreetingMaker {
         val speaker: GreetingSpeaker = TextToSpeechGreeting(context.applicationContext)
         try {
             val voices = runCatching { speaker.voices() }.getOrDefault(emptyList())
+            val prefVoice = com.walker.callanswer.NotifyPrefs.greetingVoice(context)
             val chosen = voiceId?.takeIf { it.isNotEmpty() && it != PluginContract.DEFAULT }
                 ?.let { id -> voices.firstOrNull { it.id == id } }
+                ?: voices.firstOrNull { it.id == prefVoice }
                 ?: voices.firstOrNull()
             val pcm = speaker.speak(text, chosen?.id)
             return when (val processed = withContext(Dispatchers.Default) { Greeting.process(pcm) }) {

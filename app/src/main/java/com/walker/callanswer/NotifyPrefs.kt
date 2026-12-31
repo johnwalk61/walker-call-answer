@@ -42,4 +42,16 @@ object NotifyPrefs {
     fun setProblemsEnabled(context: Context, enabled: Boolean) {
         Prefs.of(context).edit().putBoolean(KEY_PROBLEMS, enabled).apply()
     }
+
+    private const val KEY_GREETING_VOICE = "greeting_voice"
+
+    /** Preferred TTS voice id for spoken greetings, or null for first-available. */
+    fun greetingVoice(context: Context): String? =
+        Prefs.of(context).getString(KEY_GREETING_VOICE, null)
+
+    fun setGreetingVoice(context: Context, voiceId: String?) {
+        val edit = Prefs.of(context).edit()
+        if (voiceId == null) edit.remove(KEY_GREETING_VOICE) else edit.putString(KEY_GREETING_VOICE, voiceId)
+        edit.apply()
+    }
 }
