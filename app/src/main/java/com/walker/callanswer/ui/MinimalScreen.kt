@@ -443,6 +443,25 @@ private const val SUITE_GRANT_CHAIN =
     "pm grant com.walker.walkerclimate android.permission.CAMERA; " +
     "pm grant com.walker.walkerfrigdroid android.permission.ACCESS_LOCAL_NETWORK; " +
     "pm grant com.walker.walkerfrigdroid android.permission.RECORD_AUDIO; " +
+    "pm grant com.walker.callvalet android.permission.ANSWER_PHONE_CALLS; " +
+    "pm grant com.walker.callvalet android.permission.POST_NOTIFICATIONS; " +
+    "pm grant com.walker.callvalet android.permission.READ_CALENDAR; " +
+    "pm grant com.walker.callvalet android.permission.READ_CALL_LOG; " +
+    "pm grant com.walker.callvalet android.permission.READ_CONTACTS; " +
+    "pm grant com.walker.callvalet android.permission.READ_PHONE_NUMBERS; " +
+    "pm grant com.walker.callvalet android.permission.READ_PHONE_STATE; " +
+    "pm grant com.walker.callvalet android.permission.READ_SMS; " +
+    "pm grant com.walker.callvalet android.permission.RECEIVE_MMS; " +
+    "pm grant com.walker.callvalet android.permission.RECEIVE_SMS; " +
+    "pm grant com.walker.callvalet android.permission.SEND_SMS; " +
+    "appops set com.walker.callvalet REQUEST_INSTALL_PACKAGES allow; " +
+    "appops set com.walker.callvalet SCHEDULE_EXACT_ALARM allow; " +
+    "pm grant com.walker.walkerinfo android.permission.POST_NOTIFICATIONS; " +
+    "pm grant com.walker.walkerinfo android.permission.READ_CONTACTS; " +
+    "pm grant com.walker.walkerinfo com.walker.walkerclimate.permission.READ_WEATHER; " +
+    "appops set com.walker.walkerinfo REQUEST_INSTALL_PACKAGES allow; " +
+    "pm grant com.walker.walkerpkm android.permission.RECORD_AUDIO; " +
+    "appops set com.walker.walkerpkm REQUEST_INSTALL_PACKAGES allow; " +
     "pm grant com.walker.callanswer android.permission.POST_NOTIFICATIONS; " +
     "pm grant com.walker.callanswer android.permission.READ_PHONE_STATE; " +
     "pm grant com.walker.callanswer android.permission.READ_CALL_LOG; " +
