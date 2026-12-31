@@ -248,14 +248,14 @@ final class AnswerEffects implements AnswerMachine.Effects {
     @Override
     public void playGreeting(boolean checkTone, int path) {
         // Fork: pickup is instant (0ms ring delay), but the carrier's ringback
-        // keeps sounding under the greeting for the first moment. Wait 1s so
+        // keeps sounding under the greeting for the first moment. Wait 2.5s so
         // the caller hears a beat of silence, then the greeting.
         int expectedSeq = Answering.greetingSeq + 1;
         mainHandler.postDelayed(() -> {
             if (Answering.greetingSeq + 1 == expectedSeq) {
                 playGreetingNow(checkTone, path);
             }
-        }, 1000);
+        }, 2500);
     }
 
     // Fork: this phone drops out of MODE_IN_CALL shortly after the daemon

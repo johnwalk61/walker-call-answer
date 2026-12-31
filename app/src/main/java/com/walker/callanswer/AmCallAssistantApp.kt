@@ -33,13 +33,19 @@ class AmCallAssistantApp : Application() {
             if (com.walker.callanswer.setup.Setup.method(app).isBlank()) {
                 com.walker.callanswer.setup.Setup.chooseMethod(app, com.walker.callanswer.setup.Setup.METHOD_SHIZUKU)
             }
-            // Fork default: recorder switch ON but mode ON_DEMAND — ordinary
-            // calls are not recorded (ask-first prompts stay suppressed), while
-            // Call Valet-triggered (one-shot) answered calls ARE captured and
-            // saved. Switch OFF would make the monitor discard them.
+            // Fork default: recorder switch ON; mode AUTOMATIC when
+            // auto-record-passed is on (answered, screened-in calls record),
+            // else ON_DEMAND (only Call Valet-triggered one-shot answers and
+            // floating-button starts record). Switch OFF would make the
+            // monitor discard answered recordings.
             com.walker.callanswer.recorder.RecorderSwitch.set(app, true)
             com.walker.callanswer.capture.RecordingMode.set(
-                app, com.walker.callanswer.capture.RecordingMode.ON_DEMAND,
+                app,
+                if (com.walker.callanswer.NotifyPrefs.autoRecordPassed(app)) {
+                    com.walker.callanswer.capture.RecordingMode.AUTOMATIC
+                } else {
+                    com.walker.callanswer.capture.RecordingMode.ON_DEMAND
+                },
             )
         }
         Thread({

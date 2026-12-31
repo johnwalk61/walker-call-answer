@@ -531,6 +531,13 @@ class CallMonitorService : Service() {
                 if (intent.action == ACTION_RECORD_NOW) recordNow() else decline()
             }
 
+            ACTION_FLOAT_RECORD -> {
+                // The floating button's tap: same on-demand start as the
+                // prompt's Record button, minus the ticket (the button only
+                // exists while this service put it there, mid-call).
+                if (callInProgress && !recordingNow) recordNow()
+            }
+
             else -> {
                 // A bare start with nothing to do - do not linger as a
                 // foreground service for no reason. finishIfIdle, not stopSelf:
@@ -1410,7 +1417,9 @@ class CallMonitorService : Service() {
                 warningOnly = warningOnly,
             ),
         )
-        val builder = Notification.Builder(this, CHANNEL_ID)
+        val suppressed = !com.walker.callanswer.NotifyPrefs.masterEnabled(this) ||
+            com.walker.callanswer.tasker.OneShot.isActive()
+        val builder = Notification.Builder(this, if (suppressed) HIDDEN_CHANNEL_ID else CHANNEL_ID)
             .setContentTitle(notice.title)
             .setContentText(notice.text)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
@@ -1441,7 +1450,7 @@ class CallMonitorService : Service() {
             // a charger shows nothing at all. One that took the recorder down
             // takes longer, and then it shows.
             .setForegroundServiceBehavior(
-                if (!com.walker.callanswer.NotifyPrefs.masterEnabled(this) || com.walker.callanswer.tasker.OneShot.isActive() || notice.deferred)
+                if (suppressed || notice.deferred)
                     Notification.FOREGROUND_SERVICE_DEFERRED
                 else Notification.FOREGROUND_SERVICE_IMMEDIATE,
             )
@@ -1459,10 +1468,25 @@ class CallMonitorService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        if (!com.walker.callanswer.NotifyPrefs.masterEnabled(this) || com.walker.callanswer.tasker.OneShot.isActive()) {
+        if (suppressed) {
             // Notifications suppressed (off, or a Call Valet interception in progress): keep the service running with no
             // visible notice (the deferred post above is withdrawn at once).
             stopForeground(STOP_FOREGROUND_DETACH)
+        }
+        syncFloatButton()
+    }
+
+    /** Shows/hides the floating REC button: live calls that passed screening
+     *  (not intercepted, not already recording) while the toggle is on. */
+    private fun syncFloatButton() {
+        val wantFloat = com.walker.callanswer.NotifyPrefs.floatRecordEnabled(this) &&
+            callInProgress && !recordingNow &&
+            android.provider.Settings.canDrawOverlays(this)
+        val intent = Intent(this, FloatRecordService::class.java)
+        if (wantFloat) {
+            runCatching { startService(intent) }
+        } else {
+            runCatching { stopService(intent) }
         }
     }
 
@@ -1524,6 +1548,13 @@ class CallMonitorService : Service() {
             setShowBadge(false)
         }
         manager.createNotificationChannel(channel)
+        // Hidden twin for suppressed mode: an IMPORTANCE_NONE channel never
+        // displays, while the service must still call startForeground.
+        runCatching {
+            manager.createNotificationChannel(
+                NotificationChannel(HIDDEN_CHANNEL_ID, "Call recorder (hidden)", NotificationManager.IMPORTANCE_NONE)
+            )
+        }
 
         // "Recording problems" - DEFAULT, not LOW: a call that was not
         // recorded is worth one sound - defined once, in AfterCall, which
@@ -1543,6 +1574,7 @@ class CallMonitorService : Service() {
      * deleted so it does not sit in Settings as a dead entry.
      */
         private const val CHANNEL_ID = "amcallassistant.monitor.v2"
+        private const val HIDDEN_CHANNEL_ID = "walker.callanswer.monitor.hidden.v1"
         private val LEGACY_CHANNEL_IDS =
             listOf("amcallassistant.monitor", "amcallassistant.ask", "amcallassistant.pairing")
         private const val NOTIFICATION_ID = 1
@@ -1550,6 +1582,7 @@ class CallMonitorService : Service() {
 
         /** The mid-call prompt's buttons, when automatic recording is off. */
         const val ACTION_RECORD_NOW = "com.walker.callanswer.RECORD_NOW"
+        const val ACTION_FLOAT_RECORD = "com.walker.callanswer.FLOAT_RECORD"
         const val ACTION_DECLINE = "com.walker.callanswer.DECLINE_RECORDING"
         /** The prompt's one-time ticket, which its answer must carry. */
         const val EXTRA_TICKET = "ticket"
