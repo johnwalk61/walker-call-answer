@@ -222,6 +222,7 @@ internal object SavePlan {
         tracked: List<CallTracking.Tracked>,
         tries: Int,
         joined: Boolean = false,
+        reasonTag: String = "",
     ): Decision {
         val named = settings.format != FileNames.Format.DATE
         val wantWho = settings.ruled || named
@@ -250,7 +251,7 @@ internal object SavePlan {
                 val seconds = if (callAt >= 0) maxOf(0, who.seconds - ((startedAt - callAt) / 1000).toInt()) else who.seconds
                 return Decision.LeaveOut(listOf(LeftOut(startedAt, way, seconds, callAt)))
             }
-            val name = FileNames.build(settings.format, startedAt, way, who?.party)
+            val name = FileNames.build(settings.format, startedAt, way, who?.party, reasonTag)
             return Decision.Save(listOf(RecordingSaver.Part.whole(name, way, startedAt, callAt)), emptyList())
         }
 
@@ -299,7 +300,7 @@ internal object SavePlan {
                 continue
             }
             parts += RecordingSaver.Part(
-                name = FileNames.build(settings.format, start, call.incoming, who?.party),
+                name = FileNames.build(settings.format, start, call.incoming, who?.party, reasonTag),
                 incoming = call.incoming,
                 startMillis = start,
                 packets = packets,

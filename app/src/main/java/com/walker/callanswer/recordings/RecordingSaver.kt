@@ -371,6 +371,14 @@ object RecordingSaver {
         } else {
             emptyList()
         }
+        // Call Valet's matched-rule reason for this call, fresh from the
+        // one-shot fire, becomes a filename tag (shown by PKM's Calls list).
+        val reasonTag = run {
+            val prefs = com.walker.callanswer.Prefs.of(context)
+            val reason = prefs.getString("intercept_reason", "").orEmpty()
+            val at = prefs.getLong("intercept_reason_at", 0L)
+            if (reason.isNotBlank() && kotlin.math.abs(startedAt.time - at) < 10 * 60_000L) reason else ""
+        }
         val decision = SavePlan.decide(
             lookups = PhoneLookups(context, pending),
             settings = SavePlan.Settings(format, ruled) { contactIds -> CallRules.keeps(context, contactIds) },
@@ -379,6 +387,7 @@ object RecordingSaver {
             tracked = tracked,
             tries = if (justEnded) IDENTIFY_TRIES else 1,
             joined = file.joined,
+            reasonTag = reasonTag,
         )
         return when (decision) {
             is SavePlan.Decision.NotAnswered -> {

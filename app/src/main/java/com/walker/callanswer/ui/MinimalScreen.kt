@@ -89,7 +89,6 @@ fun MinimalScreen() {
     var recordings by remember { mutableStateOf<List<RecItem>>(emptyList()) }
     var starting by remember { mutableStateOf(false) }
     var granting by remember { mutableStateOf(false) }
-    var floatOn by remember { mutableStateOf(NotifyPrefs.floatRecordEnabled(context)) }
     var autoPassed by remember { mutableStateOf(NotifyPrefs.autoRecordPassed(context)) }
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
@@ -141,7 +140,7 @@ fun MinimalScreen() {
                     Column(Modifier.weight(1f)) {
                         Text("Record calls that pass screening", style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "Answered calls Call Valet let through record automatically; turning this off leaves only intercepted and floating-button recordings.",
+                            "Answered calls Call Valet let through record automatically; turning this off leaves only intercepted recordings.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -216,31 +215,6 @@ fun MinimalScreen() {
                     if (granting) CircularProgressIndicator(Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Grant all permissions (suite)")
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Floating record button", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "REC button over live calls that pass Call Valet screening",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = floatOn, onCheckedChange = { on ->
-                        floatOn = on
-                        NotifyPrefs.setFloatRecordEnabled(context, on)
-                        if (on && !Settings.canDrawOverlays(context)) {
-                            Toast.makeText(context, "Allow display over other apps", Toast.LENGTH_LONG).show()
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:" + context.packageName),
-                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                )
-                            }
-                        }
-                    })
                 }
                 if (!daemonRunning) {
                     Button(

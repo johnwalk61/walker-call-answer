@@ -98,6 +98,8 @@ object PluginContract {
         /** Id of the recording made in the editor while Custom is selected.
          *  Its PCM is kept in the app's per-profile greeting store. */
         val customGreetingId: String = "",
+        /** Why Call Valet fired (its matched rule reason), for the recording's name. */
+        val reason: String = "",
     ) {
         /** The voice choices offered by the edit screen, as a stable string. */
         fun blurb(): String = when (kind) {
@@ -126,13 +128,14 @@ object PluginContract {
         }
 
         fun serialise(): String = listOf(
+            // Version 9 adds the intercept reason Call Valet passes through.
             // Version 8 adds the id of a greeting recorded in the editor while
             // Custom is selected; version 7 added the two profile choices,
             // version 6 the chosen greeting type, version 5 the Calling Machine
             // greeting delay, version 4 the other Calling Machine fields,
             // version 3 the audio path, and version 2 kept greeting text plain
             // so Tasker can replace its %variables.
-            "8",
+            "9",
             kind,
             if (revert) "1" else "0",
             if (mainOn) "1" else "0",
@@ -152,6 +155,7 @@ object PluginContract {
             escape(answerProfileId),
             escape(callProfileId),
             escape(customGreetingId),
+            escape(reason),
         ).joinToString("|")
 
         companion object {
@@ -165,6 +169,27 @@ object PluginContract {
                 if (value == null) return null
                 val f = value.split("|")
                 return when {
+                    f.size == 20 && f[0] == "9" -> Config(
+                        kind = f[1],
+                        revert = f[2] == "1",
+                        mainOn = f[3] == "1",
+                        answerOn = f[4] == "1",
+                        delay = f[5],
+                        dnd = f[6],
+                        longest = f[7],
+                        greetingText = unescape(f[8]),
+                        voiceId = String(java.util.Base64.getDecoder().decode(f[9]), Charsets.UTF_8),
+                        audioPath = unescape(f[10]),
+                        callNumber = unescape(f[11]),
+                        callDuration = unescape(f[12]),
+                        callBusy = unescape(f[13]),
+                        callDelayMs = f[14].toIntOrNull()?.takeIf { it >= 0 } ?: 1000,
+                        greetingKind = unescape(f[15]),
+                        answerProfileId = unescape(f[16]),
+                        callProfileId = unescape(f[17]),
+                        customGreetingId = unescape(f[18]),
+                        reason = unescape(f[19]),
+                    )
                     f.size == 19 && f[0] == "8" -> Config(
                         kind = f[1],
                         revert = f[2] == "1",

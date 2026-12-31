@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import com.walker.callanswer.Prefs
 import com.walker.callanswer.answering.AnswerGreetings
 import com.walker.callanswer.answering.AnswerProfiles
 import com.walker.callanswer.answering.AnsweringMachine
@@ -323,6 +324,14 @@ class FireReceiver : BroadcastReceiver() {
         val dnd = PluginContract.resolveDnd(effective.dnd, AnsweringMachine.realDndShort(context))
         val longest = effective.longest.toIntOrNull()?.takeIf { it >= 0 }
             ?: PluginContract.resolveLongest(effective.longest, AnsweringMachine.realLongest(context))
+
+        // Remember why Call Valet fired this, for the saved recording's name.
+        if (effective.reason.isNotBlank()) {
+            Prefs.of(context).edit()
+                .putString("intercept_reason", effective.reason)
+                .putLong("intercept_reason_at", System.currentTimeMillis())
+                .apply()
+        }
 
         OneShot.start(
             OneShot.Values(

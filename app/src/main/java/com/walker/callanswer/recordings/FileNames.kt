@@ -122,25 +122,30 @@ object FileNames {
      * Phone app reads too, and a name loses what a pattern or its
      * replacement could choke on ([honorWho]).
      */
-    internal fun build(format: Format, startedAt: Long, incoming: Boolean, party: Party?): String {
+    internal fun build(format: Format, startedAt: Long, incoming: Boolean, party: Party?, tag: String = ""): String {
         val standard = RecordingStore.nameFor(Date(startedAt), incoming)
         fun followedBy(who: String) = "${standard.removeSuffix(".${RecordingStore.EXTENSION}")}_$who.${RecordingStore.EXTENSION}"
-        return when (format) {
+        val built = when (format) {
             Format.DATE -> standard
-            Format.DATE_AND_CALLER -> followedBy(clean(party?.name) ?: digits(dialled(party?.number)) ?: return standard)
+            Format.DATE_AND_CALLER -> followedBy(clean(party?.name) ?: digits(dialled(party?.number)) ?: standard)
             Format.DATE_AND_NUMBER -> {
                 val number = dialled(party?.number)
-                followedBy(international(number, party?.country) ?: digits(number) ?: return standard)
+                followedBy(international(number, party?.country) ?: digits(number) ?: standard)
             }
             Format.HONOR -> {
                 // A hidden number has nothing for the Phone app to match. Every
                 // digit of the log's number, a code's or an extension's too: the
                 // Phone app wanted the call's own number (above), and
                 // CallMatch.withNumber reads the name back digit for digit.
-                val number = digits(party?.number) ?: return standard
-                "${honorStem(party?.name, number, honorStamp().format(Date(startedAt)))}.${RecordingStore.EXTENSION}"
+                val number = digits(party?.number)
+                if (number == null) standard
+                else "${honorStem(party?.name, number, honorStamp().format(Date(startedAt)))}.${RecordingStore.EXTENSION}"
             }
         }
+
+        val cleanTag = tag.replace(Regex("[^A-Za-z0-9]+"), "-").trim('-').take(48)
+        return if (cleanTag.isBlank()) built
+        else built.removeSuffix(".${RecordingStore.EXTENSION}") + "_$cleanTag.${RecordingStore.EXTENSION}"
     }
 
     /** Honor's name for a call with [number] at [stamp] (yyyyMMddHHmmss),

@@ -126,7 +126,6 @@
          records. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- A reboot kills the shell-side recorder and turns Wireless debugging
          off. BootReceiver arms the keep-alive job that brings it back once
@@ -412,9 +411,6 @@
           service does nothing without it. Its own internal actions are
           unchanged.
         -->
-                <service
-            android:name=".capture.FloatRecordService"
-            android:exported="false" />
 
         <service
             android:name=".capture.CallMonitorService"

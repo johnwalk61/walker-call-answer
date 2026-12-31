@@ -531,13 +531,6 @@ class CallMonitorService : Service() {
                 if (intent.action == ACTION_RECORD_NOW) recordNow() else decline()
             }
 
-            ACTION_FLOAT_RECORD -> {
-                // The floating button's tap: same on-demand start as the
-                // prompt's Record button, minus the ticket (the button only
-                // exists while this service put it there, mid-call).
-                if (callInProgress && !recordingNow) recordNow()
-            }
-
             else -> {
                 // A bare start with nothing to do - do not linger as a
                 // foreground service for no reason. finishIfIdle, not stopSelf:
@@ -1473,22 +1466,8 @@ class CallMonitorService : Service() {
             // visible notice (the deferred post above is withdrawn at once).
             stopForeground(STOP_FOREGROUND_DETACH)
         }
-        syncFloatButton()
     }
 
-    /** Shows/hides the floating REC button: live calls that passed screening
-     *  (not intercepted, not already recording) while the toggle is on. */
-    private fun syncFloatButton() {
-        val wantFloat = com.walker.callanswer.NotifyPrefs.floatRecordEnabled(this) &&
-            callInProgress && !recordingNow &&
-            android.provider.Settings.canDrawOverlays(this)
-        val intent = Intent(this, FloatRecordService::class.java)
-        if (wantFloat) {
-            runCatching { startService(intent) }
-        } else {
-            runCatching { stopService(intent) }
-        }
-    }
 
     private fun messageAction(label: String, action: String, ticket: String): Notification.Action =
         Notification.Action.Builder(
@@ -1582,7 +1561,6 @@ class CallMonitorService : Service() {
 
         /** The mid-call prompt's buttons, when automatic recording is off. */
         const val ACTION_RECORD_NOW = "com.walker.callanswer.RECORD_NOW"
-        const val ACTION_FLOAT_RECORD = "com.walker.callanswer.FLOAT_RECORD"
         const val ACTION_DECLINE = "com.walker.callanswer.DECLINE_RECORDING"
         /** The prompt's one-time ticket, which its answer must carry. */
         const val EXTRA_TICKET = "ticket"
