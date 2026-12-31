@@ -245,17 +245,37 @@ final class AnswerEffects implements AnswerMachine.Effects {
         }
     }
 
+    // Fork: a greeting wait cancelled by stopGreeting (call taken or ended).
+    private volatile boolean greetingWaitCancelled;
+
     @Override
     public void playGreeting(boolean checkTone, int path) {
-        // Fork: pickup is instant (0ms ring delay), but the carrier's ringback
-        // keeps sounding under the greeting for the first moment. Wait 4s so
-        // the caller hears a beat of silence, then the greeting.
+        // Fork: pickup is instant (0ms ring delay), but this carrier keeps
+        // sounding ringback in bursts for seconds after the local accept
+        // (measured 2026-12-31: bursts at ~0.3s, 4.5s, 8.8s after pickup).
+        // Start the greeting in a quiet gap: at least 1.5s in and the
+        // caller's side silent for 1.2s, waiting at most 12s.
+        greetingWaitCancelled = false;
         int expectedSeq = Answering.greetingSeq + 1;
-        mainHandler.postDelayed(() -> {
-            if (Answering.greetingSeq + 1 == expectedSeq) {
-                playGreetingNow(checkTone, path);
+        long startedAt = now();
+        Runnable[] poll = new Runnable[1];
+        poll[0] = () -> {
+            if (greetingWaitCancelled || Answering.greetingSeq + 1 != expectedSeq) {
+                return;
             }
-        }, 4000);
+            AnswerMachine machine = Answering.answerMachine;
+            if (machine == null) {
+                return;
+            }
+            long elapsed = now() - startedAt;
+            if (elapsed >= 12000 || (elapsed >= 1500 && machine.downlinkQuietFor(1200))) {
+                Ln.i("answer: greeting after ringback wait " + elapsed + " ms");
+                playGreetingNow(checkTone, path);
+                return;
+            }
+            mainHandler.postDelayed(poll[0], 250);
+        };
+        mainHandler.postDelayed(poll[0], 250);
     }
 
     // Fork: this phone drops out of MODE_IN_CALL shortly after the daemon
@@ -365,6 +385,7 @@ final class AnswerEffects implements AnswerMachine.Effects {
 
     @Override
     public void stopGreeting() {
+        greetingWaitCancelled = true;
         Answering.greetingPlayer.stop();
         releaseInCallMode();
     }

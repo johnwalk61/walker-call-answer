@@ -1397,7 +1397,30 @@ final class AnswerMachine {
     // call's end - zeroes it while this one is not counting (level returns
     // at once until the greeting has muted the phone, and reset clears that).
     @SuppressWarnings("NonAtomicVolatileUpdate")
+    // Fork: the last loud chunk on the call, for the greeting's ringback
+    // wait. Written on the encoder's thread in level(), read on the main
+    // thread; both volatile. Times are effects.now() (elapsed realtime).
+    volatile long firstChunkAtMs;
+    volatile long lastLoudAtMs;
+
+    /** Whether the caller's side has been quiet (no ringback tone, no
+     *  speech) for at least [quietMs]. A machine that has heard nothing
+     *  loud yet counts from its first chunk. */
+    boolean downlinkQuietFor(long quietMs) {
+        long base = lastLoudAtMs != 0 ? lastLoudAtMs : firstChunkAtMs;
+        return base != 0 && effects.now() - base >= quietMs;
+    }
+
     void level(double rms, long chunkMs) {
+        long chunkAt = effects.now();
+        if (firstChunkAtMs == 0) {
+            firstChunkAtMs = chunkAt;
+        }
+        // Ringback tone measures ~2300 here, silence ~100: anything at
+        // 4x the sound threshold counts as the line still sounding.
+        if (rms >= SOUND_RMS * 4) {
+            lastLoudAtMs = chunkAt;
+        }
         if (mutedAt == 0 || over || rms < SOUND_RMS) {
             return;
         }
@@ -1453,6 +1476,8 @@ final class AnswerMachine {
     }
 
     private void reset() {
+        firstChunkAtMs = 0;
+        lastLoudAtMs = 0;
         ringAt = 0;
         answeredAt = 0;
         mutedAt = 0;
