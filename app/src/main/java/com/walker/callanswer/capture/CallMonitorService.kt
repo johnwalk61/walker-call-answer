@@ -1441,7 +1441,7 @@ class CallMonitorService : Service() {
             // a charger shows nothing at all. One that took the recorder down
             // takes longer, and then it shows.
             .setForegroundServiceBehavior(
-                if (!com.walker.callanswer.NotifyPrefs.masterEnabled(this) || notice.deferred)
+                if (!com.walker.callanswer.NotifyPrefs.masterEnabled(this) || com.walker.callanswer.tasker.OneShot.isActive() || notice.deferred)
                     Notification.FOREGROUND_SERVICE_DEFERRED
                 else Notification.FOREGROUND_SERVICE_IMMEDIATE,
             )
@@ -1459,8 +1459,8 @@ class CallMonitorService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        if (!com.walker.callanswer.NotifyPrefs.masterEnabled(this)) {
-            // Notifications suppressed: keep the service running with no
+        if (!com.walker.callanswer.NotifyPrefs.masterEnabled(this) || com.walker.callanswer.tasker.OneShot.isActive()) {
+            // Notifications suppressed (off, or a Call Valet interception in progress): keep the service running with no
             // visible notice (the deferred post above is withdrawn at once).
             stopForeground(STOP_FOREGROUND_DETACH)
         }

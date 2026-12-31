@@ -258,7 +258,21 @@ final class AnswerEffects implements AnswerMachine.Effects {
         }, 1000);
     }
 
+    // Fork: this phone drops out of MODE_IN_CALL shortly after the daemon
+    // accepts a ring (the accepting process is not the dialer), which kills
+    // the downlink capture a couple of seconds into the message. Hold the
+    // mode ourselves while the machine has the call.
+    private void forceInCallMode(String where) {
+        try {
+            callAudio.setMode(AudioManager.MODE_IN_CALL);
+            Ln.i("answer: in-call mode forced (" + where + "), mode now " + callAudio.getMode());
+        } catch (Throwable t) {
+            Ln.w("answer: could not force in-call mode (" + where + "): " + t);
+        }
+    }
+
     private void playGreetingNow(boolean checkTone, int path) {
+        forceInCallMode("greeting");
         AnswerMachine machine = Answering.answerMachine;
         if (machine == null) {
             return; // cannot be: the machine is what asks
@@ -304,6 +318,7 @@ final class AnswerEffects implements AnswerMachine.Effects {
                         AnswerTest.testAudioMs = audioMs;
                         AnswerTest.testPlayed = 1;
                     }
+                    forceInCallMode("message");
                     machine.greetingDone();
                 });
             }
