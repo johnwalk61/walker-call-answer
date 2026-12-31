@@ -81,6 +81,7 @@ fun MinimalScreen() {
     var problems by remember { mutableStateOf(NotifyPrefs.problemsPref(context)) }
     var recordings by remember { mutableStateOf<List<RecItem>>(emptyList()) }
     var starting by remember { mutableStateOf(false) }
+    var granting by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<Updater.Release?>(null) }
@@ -151,6 +152,31 @@ fun MinimalScreen() {
                         if (launch != null) context.startActivity(launch)
                         else Toast.makeText(context, "Shizuku app not found", Toast.LENGTH_SHORT).show()
                     }) { Text("Open Shizuku") }
+                }
+                Button(
+                    enabled = !granting,
+                    onClick = {
+                        granting = true
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    ShizukuShell.exec(SUITE_GRANT_CHAIN)
+                                }
+                            }
+                            granting = false
+                            Toast.makeText(
+                                context,
+                                if (result.isSuccess) "All Walker permissions granted"
+                                else "Grant-all failed — is Shizuku granted?",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (granting) CircularProgressIndicator(Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Grant all permissions (suite)")
                 }
                 if (!daemonRunning) {
                     Button(
@@ -394,3 +420,36 @@ private fun LinkRow(label: String, onClick: () -> Unit) {
 private fun openUrl(context: android.content.Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 }
+
+
+/**
+ * One-tap suite grants via Shizuku shell: every Walker app's declared runtime
+ * permissions, cross-app first (`;`-joined so a missing app no-ops), own
+ * package last. Mirrors the Grant-all chains in Walker Climate/Capsule.
+ */
+private const val SUITE_GRANT_CHAIN =
+    "pm grant com.walker.walkercapsule android.permission.POST_NOTIFICATIONS; " +
+    "pm grant com.walker.walkercapsule android.permission.READ_CALENDAR; " +
+    "pm grant com.walker.walkercapsule android.permission.READ_CONTACTS; " +
+    "pm grant com.walker.walkercapsule android.permission.READ_CALL_LOG; " +
+    "pm grant com.walker.walkercapsule android.permission.WRITE_CALL_LOG; " +
+    "pm grant com.walker.walkercapsule android.permission.BLUETOOTH_CONNECT; " +
+    "pm grant com.walker.walkercapsule android.permission.ACCESS_LOCAL_NETWORK; " +
+    "pm grant com.walker.walkercapsule android.permission.WRITE_SECURE_SETTINGS; " +
+    "pm grant com.walker.walkerclimate android.permission.POST_NOTIFICATIONS; " +
+    "pm grant com.walker.walkerclimate android.permission.ACCESS_COARSE_LOCATION; " +
+    "pm grant com.walker.walkerclimate android.permission.ACCESS_FINE_LOCATION; " +
+    "pm grant com.walker.walkerclimate android.permission.ACCESS_BACKGROUND_LOCATION; " +
+    "pm grant com.walker.walkerclimate android.permission.CAMERA; " +
+    "pm grant com.walker.walkerfrigdroid android.permission.ACCESS_LOCAL_NETWORK; " +
+    "pm grant com.walker.walkerfrigdroid android.permission.RECORD_AUDIO; " +
+    "pm grant com.walker.callanswer android.permission.POST_NOTIFICATIONS; " +
+    "pm grant com.walker.callanswer android.permission.READ_PHONE_STATE; " +
+    "pm grant com.walker.callanswer android.permission.READ_CALL_LOG; " +
+    "pm grant com.walker.callanswer android.permission.READ_CONTACTS; " +
+    "pm grant com.walker.callanswer android.permission.READ_MEDIA_AUDIO; " +
+    "pm grant com.walker.callanswer android.permission.READ_EXTERNAL_STORAGE; " +
+    "pm grant com.walker.callanswer android.permission.WRITE_EXTERNAL_STORAGE; " +
+    "pm grant com.walker.callanswer android.permission.WRITE_SECURE_SETTINGS; " +
+    "appops set com.walker.callanswer POST_NOTIFICATION allow; " +
+    "appops set com.walker.callanswer REQUEST_INSTALL_PACKAGES allow"
