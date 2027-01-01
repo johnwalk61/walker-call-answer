@@ -24,6 +24,24 @@ Off by default, configurable in the one settings screen:
   detached — nothing appears.
 - Separate sub-switches for call-ended summaries (default off) and recording
   problems when the master is on.
+- A dedicated **"Notify on new messages"** toggle posts a shade-only alert
+  (low-importance channel, no popup) when a caller leaves a message on an
+  intercepted call — even with the master switch off.
+
+## Answering details
+
+- Pickup is instant; during interceptions all notices are suppressed
+  (hidden foreground-service channel), so nothing shows in the shade.
+- The greeting starts in a quiet gap after pickup (tone-aware wait for
+  carrier ringback, capped), the ringtone/vibration is silenced right
+  after accepting, and incoming audio mode is held for capture then
+  released at hangup.
+- Spoken greetings are prerecorded and cached per (text, voice) — by Call
+  Valet at entry time and by this app on first use — so no synthesis
+  latency sits on the call path. Changing the voice re-prerecords at once.
+- Answered calls that pass Call Valet screening can record automatically
+  ("Record calls that pass screening", on by default); intercepted calls
+  always record, tagged with the filter reason that caught them.
 
 ## Setup
 
