@@ -107,26 +107,18 @@ final class AnswerEffects implements AnswerMachine.Effects {
         }
     }
 
-    // Fork: Telecom's ringtone player (and its vibration) does not stop
-    // when the shell accepts: measured 2026-12-31, a 15.7s RINGTONE-usage
-    // vibration ran until hangup. Stop the ringtone service ourselves.
+    // Fork: after a shell accept, the dialer's own ringing manager can
+    // still start (measured 2026-12-31: DialerRingingManager.play ~0.45s
+    // after Telecom went ANSWERED, vibrating for the whole call). There is
+    // no ringtone service or ITelecomService.stopRinging on Android 17;
+    // TelecomManager.silenceRinger() is the available lever. Accepted
+    // first (see the app's fire path) and silenced here immediately after.
     private void stopRingtone() {
         try {
-            Class<?> serviceManager = Class.forName("android.os.ServiceManager");
-            Object binder = serviceManager.getMethod("getService", String.class)
-                    .invoke(null, "ringtone");
-            if (binder == null) {
-                return;
-            }
-            Class<?> stub = Class.forName("android.media.IRingtonePlayer$Stub");
-            Object player = stub.getMethod("asInterface", android.os.IBinder.class)
-                    .invoke(null, binder);
-            if (player != null) {
-                player.getClass().getMethod("stop").invoke(player);
-                Ln.i("answer: ringtone stopped after accept");
-            }
+            telecom.silenceRinger();
+            Ln.i("answer: ringer silenced after accept");
         } catch (Throwable t) {
-            Ln.w("answer: could not stop ringtone: " + t);
+            Ln.w("answer: silenceRinger failed: " + t);
         }
     }
 

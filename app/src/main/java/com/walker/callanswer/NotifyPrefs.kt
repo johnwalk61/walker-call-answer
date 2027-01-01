@@ -60,6 +60,19 @@ object NotifyPrefs {
     fun greetingVoice(context: Context): String? =
         Prefs.of(context).getString(KEY_GREETING_VOICE, null)
 
+    private const val KEY_LAST_GREETING_TEXT = "last_greeting_text"
+
+    /** The last spoken greeting text seen (from a Call Valet/Tasker fire),
+     *  remembered so a voice change can re-prerecord it immediately. */
+    fun lastGreetingText(context: Context): String? =
+        Prefs.of(context).getString(KEY_LAST_GREETING_TEXT, null)
+
+    fun setLastGreetingText(context: Context, text: String) {
+        if (text.isNotBlank()) {
+            Prefs.of(context).edit().putString(KEY_LAST_GREETING_TEXT, text).apply()
+        }
+    }
+
     private const val KEY_AUTO_RECORD_PASSED = "auto_record_passed"
 
     /** Record calls that pass Call Valet screening (answered normally). Default on. */

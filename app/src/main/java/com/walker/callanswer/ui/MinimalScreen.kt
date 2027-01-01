@@ -344,6 +344,13 @@ fun MinimalScreen() {
                                     NotifyPrefs.setGreetingVoice(context, voice.id)
                                     voiceMenuOpen = false
                                     Toast.makeText(context, "Greeting voice saved", Toast.LENGTH_SHORT).show()
+                                    // Re-prerecord the greeting in the new voice now,
+                                    // so the next call needs no synthesis.
+                                    scope.launch(Dispatchers.IO) {
+                                        runCatching {
+                                            com.walker.callanswer.tasker.FireReceiver.prerecordLastWithVoice(context, voice.id)
+                                        }
+                                    }
                                 },
                             )
                         }

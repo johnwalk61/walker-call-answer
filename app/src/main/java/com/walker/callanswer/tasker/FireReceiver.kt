@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import com.walker.callanswer.NotifyPrefs
 import com.walker.callanswer.Prefs
 import com.walker.callanswer.answering.AnswerGreetings
 import com.walker.callanswer.answering.AnswerProfiles
@@ -22,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The Locale plugin's fire end. Tasker sends the config we wrote in the edit
@@ -37,8 +39,6 @@ class FireReceiver : BroadcastReceiver() {
         private const val TAG = "AMCallAssistant"
         private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-
-        /** If the call never reports an end, clear the override anyway. */
         private const val TIMEOUT_MS = 5 * 60_000L
 
         /** The greeting the capsule in the edit screen chose. Both fields may
@@ -59,6 +59,91 @@ class FireReceiver : BroadcastReceiver() {
                 text.isNotBlank() -> GreetingMaker.make(context, text, config.voiceId)
                 else -> GreetingMaker.fromAudio(context, audio)
             }
+        }
+
+
+        // ---- Prerecorded greeting cache ----------------------------------
+        // A spoken greeting is synthesized once per (text, voice) and cached
+        // as PCM; later identical fires upload instantly with no TTS latency
+        // on the call path. Re-recorded only when text or voice changes.
+        private fun resolvedVoiceKey(context: Context, voiceId: String?): String =
+            voiceId?.takeIf { it.isNotBlank() && it != "default" }
+                ?: NotifyPrefs.greetingVoice(context) ?: ""
+
+        private fun greetingCacheFile(context: Context, text: String, voiceId: String?): java.io.File {
+            val key = java.security.MessageDigest.getInstance("SHA-256")
+                .digest((resolvedVoiceKey(context, voiceId) + "\n" + text).toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }.take(24)
+            return java.io.File(java.io.File(context.filesDir, "greeting-cache"), "$key.pcm")
+        }
+
+        internal fun cachedGreeting(context: Context, text: String, voiceId: String?): ByteArray? =
+            runCatching {
+                val file = greetingCacheFile(context, text, voiceId)
+                if (file.isFile) file.readBytes() else null
+            }.getOrNull()
+
+        internal fun storeGreeting(context: Context, text: String, voiceId: String?, pcm: ByteArray) {
+            runCatching {
+                val file = greetingCacheFile(context, text, voiceId)
+                file.parentFile?.mkdirs()
+                file.writeBytes(pcm)
+            }
+        }
+
+        /** Re-prerecords the last-used greeting text with [voiceId] (called
+         *  when the picker choice changes): caches the PCM and overwrites
+         *  Call Valet's prerecorded MediaStore file so its file-mode fires
+         *  use the new voice too. */
+        suspend fun prerecordLastWithVoice(context: Context, voiceId: String?) {
+            val text = NotifyPrefs.lastGreetingText(context)?.takeIf { it.isNotBlank() } ?: return
+            val pcm = GreetingMaker.make(context, text, voiceId) ?: return
+            storeGreeting(context, text, voiceId, pcm)
+            runCatching {
+                val collection = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                val name = "callvalet-greeting.wav"
+                val existing = runCatching {
+                    context.contentResolver.query(
+                        collection,
+                        arrayOf(android.provider.MediaStore.Audio.Media._ID),
+                        "${android.provider.MediaStore.Audio.Media.DISPLAY_NAME} = ?",
+                        arrayOf(name), null,
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            android.content.ContentUris.withAppendedId(collection, cursor.getLong(0))
+                        } else null
+                    }
+                }.getOrNull()
+                val wav = wavWrap(pcm)
+                if (existing != null) {
+                    context.contentResolver.openOutputStream(existing, "wt")?.use { it.write(wav) }
+                } else {
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Audio.Media.DISPLAY_NAME, name)
+                        put(android.provider.MediaStore.Audio.Media.MIME_TYPE, "audio/x-wav")
+                        put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH, "Music/CallValet")
+                        put(android.provider.MediaStore.Audio.Media.IS_PENDING, 1)
+                    }
+                    val uri = context.contentResolver.insert(collection, values)
+                    if (uri != null) {
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(wav) }
+                        val done = android.content.ContentValues()
+                            .apply { put(android.provider.MediaStore.Audio.Media.IS_PENDING, 0) }
+                        context.contentResolver.update(uri, done, null, null)
+                    }
+                }
+            }
+        }
+
+        private fun wavWrap(pcm: ByteArray): ByteArray {
+            val rate = com.walker.callanswer.answering.Greeting.RATE
+            val header = java.io.ByteArrayOutputStream(44)
+            fun u32(v: Int) { header.write(v and 0xff); header.write((v shr 8) and 0xff); header.write((v shr 16) and 0xff); header.write((v shr 24) and 0xff) }
+            fun u16(v: Int) { header.write(v and 0xff); header.write((v shr 8) and 0xff) }
+            header.write("RIFF".toByteArray()); u32(36 + pcm.size); header.write("WAVE".toByteArray())
+            header.write("fmt ".toByteArray()); u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16)
+            header.write("data".toByteArray()); u32(pcm.size)
+            return header.toByteArray() + pcm
         }
 
         /** Clear the override and restore the daemon from the app's real
@@ -312,6 +397,7 @@ class FireReceiver : BroadcastReceiver() {
         val variables = readVariables(intent)
         val text = PluginContract.substitute(effective.greetingText, variables)
         val audio = PluginContract.substitute(effective.audioPath, variables)
+        if (text.isNotBlank()) NotifyPrefs.setLastGreetingText(context, text)
 
         // The capsule chosen in the edit screen says which greeting this
         // action uses, even when the other field also holds a value. It is
@@ -319,8 +405,38 @@ class FireReceiver : BroadcastReceiver() {
         // A Tasker action cannot make a recording; only a chosen profile's
         // existing one is used.
         val recordedPcm = if (effective.greetingKind == PluginContract.GREETING_RECORD) profilePcm else null
-        val pcm = recordedPcm ?: greetingPcm(context, effective, text, audio)
-        if (pcm != null) runCatching { CaptureDaemon.uploadGreeting(context, pcm) }
+        // Fork: a spoken greeting is synthesized by TTS (~0.5s). Synthesizing
+        // it before accepting loses a race with the dialer's ringing manager,
+        // which starts its own ringtone+vibration ~0.4s after the call is
+        // answered externally and then plays for the whole call (measured
+        // 2026-12-31). Accept first; synthesize during the daemon's
+        // greeting-delay window (>=1.5s) and upload before it plays.
+        // File greetings are fast reads and keep the original order.
+        val spokenTextFirst = recordedPcm == null &&
+            effective.greetingKind == PluginContract.GREETING_TEXT && text.isNotBlank()
+        // Prerecorded cache hit: upload instantly, before accepting.
+        val cachedPcm = if (spokenTextFirst) {
+            cachedGreeting(context, text, effective.voiceId)
+        } else null
+        var pcm: ByteArray? = cachedPcm ?: recordedPcm
+        if (pcm == null && !spokenTextFirst) {
+            // File/recorded greetings decode fast normally, but a hung
+            // decode must never stall the accept (measured 2026-12-31: a
+            // MediaStore WAV decode never returned and the call rang out).
+            // Bound the pre-accept attempt; anything unfinished finishes
+            // after accepting, inside the greeting-delay window.
+            pcm = withTimeoutOrNull(700) { greetingPcm(context, effective, text, audio) }
+        }
+        val acceptFirst = pcm == null
+        if (pcm != null) {
+            runCatching { CaptureDaemon.uploadGreeting(context, pcm) }
+        } else {
+            // The daemon machine refuses to answer with no greeting stored
+            // ("no greeting here - not answering", measured 2026-12-31).
+            // Park a second of silence so it answers; the real greeting
+            // replaces it inside the greeting-delay window.
+            runCatching { CaptureDaemon.uploadGreeting(context, ByteArray(48000 * 2)) }
+        }
 
         // A profile may hold any positive number; the old sentinel and a
         // Tasker variable still follow the app's current setting.
@@ -360,6 +476,30 @@ class FireReceiver : BroadcastReceiver() {
             // No recorder, or no call: nothing to revert, leave no override.
             clearOneShot(context)
             return null
+        }
+
+        if (acceptFirst) {
+            // Accepted already: finish the greeting inside the daemon's
+            // greeting-delay window and refresh the one-shot with it. A
+            // failed/hung file decode falls back to synthesizing the text.
+            pcm = withTimeoutOrNull(8000) { greetingPcm(context, effective, text, audio) }
+                ?: if (text.isNotBlank()) {
+                    withTimeoutOrNull(8000) { GreetingMaker.make(context, text, effective.voiceId) }
+                } else null
+            if (pcm != null) {
+                if (text.isNotBlank()) storeGreeting(context, text, effective.voiceId, pcm)
+                runCatching { CaptureDaemon.uploadGreeting(context, pcm) }
+                OneShot.start(
+                    OneShot.Values(
+                        enabled = true,
+                        delay = delay,
+                        dndShort = dnd,
+                        longest = longest,
+                        greeting = pcm,
+                        firedAt = SystemClock.elapsedRealtime(),
+                    ),
+                )
+            }
         }
 
         // Watch for the call ending, then put the daemon back on the real
