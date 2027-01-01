@@ -130,8 +130,8 @@ fun MinimalScreen() {
 
         // Recorder + Shizuku status.
         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Recorder", style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Recorder", style = MaterialTheme.typography.titleLarge)
                 Text(
                     "Automatic recording is off — only calls answered at Call Valet's request are recorded.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -249,8 +249,8 @@ fun MinimalScreen() {
 
         // Notifications: suppressed unless you turn them on.
         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Notifications", style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Notifications", style = MaterialTheme.typography.titleLarge)
                 Text(
                     "Off by default. When on, call-ended summaries and recording problems appear below.",
                     style = MaterialTheme.typography.bodySmall,
@@ -300,8 +300,8 @@ fun MinimalScreen() {
 
         // Greeting voice (spoken-text greetings only).
         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Greeting voice", style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Greeting voice", style = MaterialTheme.typography.titleLarge)
                 Text(
                     "Voice used when Call Valet sends a spoken greeting. " +
                         "The phone's TTS settings (Accessibility → Text-to-speech) supply the voices.",
@@ -371,8 +371,8 @@ fun MinimalScreen() {
 
         // Recordings.
         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Recordings", style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Recordings", style = MaterialTheme.typography.titleLarge)
                 if (recordings.isEmpty()) {
                     Text(
                         "None yet — answered calls will appear here (folder: Recordings/Walker Call Answer).",
